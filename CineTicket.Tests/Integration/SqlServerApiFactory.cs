@@ -40,7 +40,6 @@ public sealed class SqlServerApiFactory : WebApplicationFactory<Program>, IAsync
         await using var dbContext = CreateDbContext();
         await dbContext.Database.MigrateAsync();
 
-        // Program.cs reads these before the host is built, so in-memory overrides are too late.
         Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", TestConnectionString);
         Environment.SetEnvironmentVariable("Authentication__Jwt__Issuer", "CineTicket.Tests");
         Environment.SetEnvironmentVariable("Authentication__Jwt__Audience", "CineTicket.Tests.Client");
