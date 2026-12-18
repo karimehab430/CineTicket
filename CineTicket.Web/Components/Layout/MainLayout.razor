@@ -1,0 +1,26 @@
+﻿@inherits LayoutComponentBase
+@inject IJSRuntime JS
+@inject UserTimeZone UserTimeZone
+
+<div class="flex min-h-screen flex-col">
+    <NavMenu />
+    <main class="w-full flex-1">
+        @Body
+        <footer class="mx-auto mt-16 flex w-[min(1240px,calc(100%_-_48px))] justify-between border-t border-line pt-6 pb-8 text-[13px] text-muted max-[700px]:mt-8 max-[700px]:w-[calc(100%_-_32px)]">
+            <span>CineTicket</span>
+            <span>Film data and posters from <a class="text-gold" href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Not endorsed or certified by TMDB.</span>
+        </footer>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet class="fixed inset-x-4 bottom-4 z-1000 hidden rounded-card border border-danger-line bg-raised px-4 py-3 text-ink">An unexpected error occurred. <a href="." class="reload ml-3 text-gold">Reload</a><button type="button" class="dismiss float-right cursor-pointer border-0 bg-transparent text-ink">Dismiss</button></div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await UserTimeZone.InitializeAsync(JS);
+        }
+    }
+}

@@ -1,0 +1,31 @@
+@using CineTicket.Web.Models
+
+<div class="grid gap-2" aria-label="Seating layout preview">
+    @if (!Seats.Any())
+    {
+        <p class="text-muted">No seats configured yet.</p>
+    }
+    else
+    {
+        @foreach (var section in Seats.GroupBy(seat => seat.Section).OrderBy(group => group.Key))
+        {
+            <div class="grid gap-1 text-[13px] text-muted">
+                <span>@section.Key</span>
+                @foreach (var row in section.OrderBy(seat => seat.Row).ThenBy(seat => seat.Number).GroupBy(seat => seat.Row))
+                {
+                    <div class="flex items-center gap-1 [&_span]:w-6 [&_span]:text-xs [&_span]:text-muted">
+                        <span>@row.Key</span>
+                        @foreach (var seat in row)
+                        {
+                            <i class="inline-block size-2.5 rounded-[3px] @(seat.Type.ToString() switch { "Premium" => "bg-premium-line", "Accessible" => "bg-access-line", _ => "bg-line-strong" })" title="@(seat.Row + seat.Number + " · " + seat.Type)"></i>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SeatDto> Seats { get; set; } = [];
+}

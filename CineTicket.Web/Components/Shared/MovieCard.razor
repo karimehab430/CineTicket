@@ -1,0 +1,24 @@
+<article class="min-w-0 overflow-hidden rounded-card border border-line bg-surface transition-colors duration-120 ease-soft hover:border-line-strong">
+    <a class="relative block aspect-2/3 overflow-hidden bg-raised" href="/movies/@Movie.Id">
+        @if (!string.IsNullOrWhiteSpace(Movie.PosterUrl))
+        {
+            <img class="block size-full object-cover" src="@Movie.PosterUrl" alt="Poster for @Movie.Title" loading="lazy" />
+        }
+        else
+        {
+            <div class="size-full object-cover grid place-items-center bg-raised p-6 text-center text-sm text-muted" role="img" aria-label="No poster available for @Movie.Title">
+                <span>Poster unavailable</span>
+            </div>
+        }
+        <span class="absolute right-3 bottom-3 rounded-md bg-canvas px-2 py-1 text-xs text-ink tabular-nums">@Movie.DurationMinutes min</span>
+    </a>
+    <div class="p-4 max-[700px]:p-3 [&_h3]:mb-2 [&_h3]:text-base max-[700px]:[&_h3]:text-sm [&_p]:mb-3 [&_p]:line-clamp-2 [&_p]:text-sm [&_p]:leading-normal [&_p]:text-muted max-[700px]:[&_p]:text-xs">
+        <h3><a href="/movies/@Movie.Id">@Movie.Title</a></h3>
+        <p>@Movie.Description</p>
+        <a class="text-sm font-medium text-gold hover:text-gold-hover" href="/movies/@Movie.Id">View film</a>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public MovieDto Movie { get; set; } = null!;
+}

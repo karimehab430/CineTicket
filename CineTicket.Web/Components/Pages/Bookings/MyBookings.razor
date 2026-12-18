@@ -1,0 +1,192 @@
+@page "/bookings"
+@inherits UserTimeZoneComponent
+@attribute [Authorize(Roles = "Customer")]
+@inject BookingApiClient Bookings
+@inject ScreeningApiClient Screenings
+
+<PageTitle>My bookings | CineTicket</PageTitle>
+
+<section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+    <div class="mb-6 flex items-end justify-between gap-4 [&_h1]:m-0 [&_h2]:m-0">
+        <div>
+            <p class="mb-2 text-[13px] font-normal text-muted">Your cinema plans</p>
+            <h1>My bookings</h1>
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <LoadingIndicator Message="Loading your bookings…" />
+    }
+    else if (_error is not null)
+    {
+        <ErrorMessage Message="@_error" OnRetry="LoadAsync" />
+    }
+    else if (_page is { Items.Count: > 0 })
+    {
+        <div class="grid gap-4">
+            @foreach (var booking in _page.Items)
+            {
+                <article class="rounded-card border border-line bg-surface p-5 [&_h2]:mb-1 [&_h2]:text-lg">
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <p class="mb-2 text-[13px] font-normal text-muted">Booked @UserTimeZone.ToLocalTime(booking.CreatedAtUtc).ToString("MMM d, yyyy")</p>
+                            <h2>@booking.MovieTitle</h2>
+                            <p class="text-muted">@booking.CinemaHallName</p>
+                        </div>
+                        <span class="inline-flex rounded-md border px-2 py-1 text-xs font-medium @(booking.Status == BookingStatus.Cancelled ? "border-danger-line bg-danger-surface text-danger" : "border-success-line bg-success-surface text-success")">@booking.Status</span>
+                    </div>
+                    @if (_screeningDetails.TryGetValue(booking.Id, out var screening))
+                    {
+                        <p class="my-4 text-ink-2">@UserTimeZone.ToLocalTime(screening.StartTimeUtc).ToString("dddd, MMMM d · h:mm tt")</p>
+                    }
+                    else if (_loadingScreening == booking.Id)
+                    {
+                        <p class="text-muted">Loading showtime…</p>
+                    }
+                    else if (_screeningErrors.TryGetValue(booking.Id, out var screeningError))
+                    {
+                        <p class="text-sm text-danger">@screeningError</p>
+                    }
+                    <div class="my-4 flex flex-wrap gap-2">
+                        @foreach (var ticket in booking.Tickets)
+                        {
+                            <a class="rounded-md border border-line-strong bg-raised px-2 py-1 text-xs text-ink-2 tabular-nums" href="/tickets/@ticket.TicketId">Seat @ticket.Row@ticket.Number · @ticket.Status</a>
+                        }
+                    </div>
+                    <div class="mt-4 flex items-center justify-between gap-3">
+                        <div>
+                            <strong>@booking.TotalAmount.ToString("C")</strong>
+                            <span class="text-muted"> · Booking @booking.Id.ToString("N")[..8]</span>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            @if (!_screeningDetails.ContainsKey(booking.Id) && _loadingScreening != booking.Id)
+                            {
+                                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" type="button" @onclick="() => LoadScreeningAsync(booking)">Show screening time</button>
+                            }
+                            @if (booking.Status == BookingStatus.Confirmed)
+                            {
+                                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-danger-line bg-danger-surface text-danger hover:bg-danger-line hover:text-ink" type="button" disabled="@(_cancelling == booking.Id)" @onclick="() => CancelAsync(booking)">
+                                    @(_cancelling == booking.Id ? "Cancelling…" : "Cancel booking")
+                                </button>
+                            }
+                        </div>
+                    </div>
+                    @if (_cancellationErrors.TryGetValue(booking.Id, out var cancellationError))
+                    {
+                        <p class="text-sm text-danger" role="alert">@cancellationError</p>
+                    }
+                </article>
+            }
+        </div>
+        @if (TotalPages > 1)
+        {
+            <div class="mt-8 flex items-center justify-center gap-4">
+                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_pageNumber == 1)" @onclick="PreviousPage">Previous</button>
+                <span class="text-muted">Page @_pageNumber of @TotalPages</span>
+                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_pageNumber >= TotalPages)" @onclick="NextPage">Next</button>
+            </div>
+        }
+    }
+    else
+    {
+        <EmptyState Title="No bookings yet" Message="Your confirmed tickets will appear here when you book a screening.">
+            <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" href="/">Browse movies</a>
+        </EmptyState>
+    }
+</section>
+
+@code {
+    private PagedResult<BookingDto>? _page;
+    private bool _loading = true;
+    private string? _error;
+    private int _pageNumber = 1;
+    private const int PageSize = 20;
+    private Guid? _loadingScreening;
+    private Guid? _cancelling;
+    private readonly Dictionary<Guid, ScreeningDto> _screeningDetails = [];
+    private readonly Dictionary<Guid, string> _screeningErrors = [];
+    private readonly Dictionary<Guid, string> _cancellationErrors = [];
+    private int TotalPages => _page is null ? 0 : Math.Max(1, (int)Math.Ceiling((double)_page.TotalCount / PageSize));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _page = await Bookings.GetMyBookingsAsync(_pageNumber, PageSize);
+            _screeningDetails.Clear();
+            _screeningErrors.Clear();
+            _cancellationErrors.Clear();
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Detail;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadScreeningAsync(BookingDto booking)
+    {
+        _loadingScreening = booking.Id;
+        _screeningErrors.Remove(booking.Id);
+        try
+        {
+            _screeningDetails[booking.Id] = await Screenings.GetScreeningAsync(booking.ScreeningId);
+        }
+        catch (ApiException exception)
+        {
+            _screeningErrors[booking.Id] = exception.Detail;
+        }
+        finally
+        {
+            _loadingScreening = null;
+        }
+    }
+
+    private async Task CancelAsync(BookingDto booking)
+    {
+        _cancelling = booking.Id;
+        _cancellationErrors.Remove(booking.Id);
+        try
+        {
+            await Bookings.CancelBookingAsync(booking.Id);
+            await LoadAsync();
+        }
+        catch (ApiException exception)
+        {
+            _cancellationErrors[booking.Id] = exception.StatusCode == System.Net.HttpStatusCode.Conflict
+                ? "The backend did not allow cancellation. Bookings can only be cancelled before the screening starts."
+                : exception.Detail;
+        }
+        finally
+        {
+            _cancelling = null;
+        }
+    }
+
+    private async Task PreviousPage()
+    {
+        if (_pageNumber > 1)
+        {
+            _pageNumber--;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (_pageNumber < TotalPages)
+        {
+            _pageNumber++;
+            await LoadAsync();
+        }
+    }
+
+}

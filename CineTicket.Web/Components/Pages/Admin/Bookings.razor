@@ -1,0 +1,115 @@
+@page "/admin/bookings"
+@inherits UserTimeZoneComponent
+@page "/admin/bookings/{BookingId:guid}"
+@attribute [Authorize(Roles = "Admin")]
+@layout AdminLayout
+@inject BookingApiClient BookingApi
+@inject ScreeningApiClient Screenings
+@inject NavigationManager Navigation
+
+<PageTitle>Bookings | CineTicket Administration</PageTitle>
+
+<p class="mb-2 text-[13px] font-normal text-muted">Customer operations</p>
+<h1>Bookings</h1>
+<p class="text-muted">Find bookings by UUID and review ticket information. Customer email is not included in the current API response.</p>
+<ErrorMessage Message="@_error" OnRetry="LoadAsync" />
+
+@if (BookingId is Guid bookingId)
+{
+    @if (_detailLoading) { <LoadingIndicator Message="Loading booking details…" /> }
+    else if (_booking is not null)
+    {
+        <section class="rounded-card border border-line bg-surface p-5">
+            <div class="mb-6 flex items-end justify-between gap-4 [&_h1]:m-0 [&_h2]:m-0"><div><p class="mb-2 text-[13px] font-normal text-muted">Booking reference</p><h2>@_booking.Id</h2></div><a class="text-sm font-medium text-gold hover:text-gold-hover" href="/admin/bookings">← Back to bookings</a></div>
+            <div class="my-4 grid grid-cols-2 gap-4 max-[700px]:grid-cols-1 [&_span]:block [&_span]:text-[13px] [&_strong]:block [&_strong]:font-medium [&_strong]:break-all"><div><span class="text-muted">Customer UUID</span><strong>@_booking.UserId</strong></div><div><span class="text-muted">Booked</span><strong>@UserTimeZone.ToLocalTime(_booking.CreatedAtUtc).ToString("MMM d, yyyy · h:mm tt")</strong></div><div><span class="text-muted">Status</span><strong>@_booking.Status</strong></div><div><span class="text-muted">Total</span><strong>@_booking.TotalAmount.ToString("C")</strong></div><div><span class="text-muted">Movie</span><strong>@_booking.MovieTitle</strong></div><div><span class="text-muted">Hall</span><strong>@_booking.CinemaHallName</strong></div>
+                @if (_screening is not null) { <div><span class="text-muted">Screening</span><strong>@UserTimeZone.ToLocalTime(_screening.StartTimeUtc).ToString("MMM d, yyyy · h:mm tt")</strong></div> }
+            </div>
+            <h3>Tickets</h3>
+            <div class="my-4 flex flex-wrap gap-2">@foreach (var ticket in _booking.Tickets) { <span class="rounded-md border border-line-strong bg-raised px-2 py-1 text-xs text-ink-2 tabular-nums">@ticket.Row@ticket.Number · @ticket.Section · @ticket.Type · @ticket.Status · @ticket.PricePaid.ToString("C")</span> }</div>
+        </section>
+    }
+}
+else
+{
+                <div class="my-6 flex flex-wrap items-center justify-between gap-3"><InputText class="min-h-11 rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y max-w-80 w-full" placeholder="Booking UUID" @bind-Value="_searchId" /><InputSelect class="min-h-11 rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y w-auto min-w-48" @bind-Value="_statusFilter"><option value="">All statuses</option>@foreach (var status in Enum.GetValues<BookingStatus>()) { <option value="@((int)status)">@status</option> }</InputSelect><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="SearchAsync">Search</button></div>
+    @if (_loading)
+    {
+        <LoadingIndicator Message="Loading bookings…" />
+    }
+    else if (_bookings.Count == 0)
+    {
+        <EmptyState Title="No bookings found" Message="Try another booking UUID or status filter." />
+    }
+    else
+    {
+        <div class="overflow-x-auto rounded-card border border-line"><table class="w-full min-w-170 border-collapse bg-surface [&_th]:border-b [&_th]:border-line [&_th]:bg-raised [&_th]:px-4 [&_th]:py-3 [&_th]:text-left [&_th]:align-middle [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted [&_td]:border-b [&_td]:border-line [&_td]:px-4 [&_td]:py-3 [&_td]:text-left [&_td]:align-middle [&_td]:text-sm [&_td]:text-ink [&_tbody_tr:hover_td]:bg-hover [&_tr:last-child_td]:border-b-0"><thead><tr><th>Booking UUID</th><th>Movie</th><th>Booked</th><th>Seats</th><th>Status</th><th>Total</th></tr></thead><tbody>
+            @foreach (var booking in _bookings)
+            {
+                <tr><td><a class="text-sm font-medium text-gold hover:text-gold-hover" href="@($"/admin/bookings/{booking.Id:D}")">@booking.Id</a></td><td>@booking.MovieTitle</td><td>@UserTimeZone.ToLocalTime(booking.CreatedAtUtc).ToString("MMM d, yyyy")</td><td>@booking.Tickets.Count</td><td>@booking.Status</td><td>@booking.TotalAmount.ToString("C")</td></tr>
+            }
+        </tbody></table></div>
+        <div class="mt-8 flex items-center justify-center gap-4"><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_page <= 1)" @onclick="PreviousPage">Previous</button><span>Page @_page · @_totalCount bookings</span><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_page * _pageSize >= _totalCount)" @onclick="NextPage">Next</button></div>
+    }
+}
+
+@code {
+    [Parameter] public Guid? BookingId { get; set; }
+    private List<BookingDto> _bookings = [];
+    private BookingDto? _booking;
+    private ScreeningDto? _screening;
+    private string _statusFilter = string.Empty;
+    private BookingStatus? _status => int.TryParse(_statusFilter, out var value) && Enum.IsDefined(typeof(BookingStatus), value) ? (BookingStatus)value : null;
+    private string? _searchId;
+    private int _page = 1;
+    private const int _pageSize = 25;
+    private int _totalCount;
+    private bool _loading = true;
+    private bool _detailLoading;
+    private string? _error;
+
+    protected override Task OnParametersSetAsync() => BookingId is Guid id ? LoadDetailAsync(id) : LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await BookingApi.GetBookingsAsync(new BookingQuery(_page, _pageSize, _status));
+            _bookings = result.Items.ToList();
+            _totalCount = result.TotalCount;
+        }
+        catch (ApiException exception) { _error = exception.Detail; }
+        finally { _loading = false; }
+    }
+
+    private async Task SearchAsync()
+    {
+        if (Guid.TryParse(_searchId, out var id))
+        {
+            Navigation.NavigateTo($"/admin/bookings/{id:D}");
+            return;
+        }
+        _page = 1;
+        await LoadAsync();
+    }
+
+    private async Task LoadDetailAsync(Guid id)
+    {
+        _detailLoading = true;
+        _error = null;
+        _booking = null;
+        _screening = null;
+        try
+        {
+            _booking = await BookingApi.GetBookingAsync(id);
+            try { _screening = await Screenings.GetScreeningAsync(_booking.ScreeningId); }
+            catch (ApiException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound) { }
+        }
+        catch (ApiException exception) { _error = exception.Detail; }
+        finally { _detailLoading = false; }
+    }
+
+    private async Task PreviousPage() { if (_page > 1) { _page--; await LoadAsync(); } }
+    private async Task NextPage() { if (_page * _pageSize < _totalCount) { _page++; await LoadAsync(); } }
+}

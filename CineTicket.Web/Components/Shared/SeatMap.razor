@@ -1,0 +1,86 @@
+<div class="overflow-x-auto rounded-card border border-line bg-canvas p-6" aria-label="Screening seating chart">
+    <div class="mx-auto mt-1 mb-10 w-[min(560px,76%)] rounded-t-sm rounded-b-[32px] bg-gold p-2 text-center text-xs font-semibold text-on-gold"><span>SCREEN</span></div>
+    @if (Seats.Count == 0)
+    {
+        <EmptyState Title="No seats available" Message="This screening does not have a seating layout." />
+    }
+    else
+    {
+        @foreach (var section in Seats.GroupBy(seat => seat.Section).OrderBy(group => group.Key))
+        {
+            <section class="mt-6 mb-8 [&_h3]:mb-4 [&_h3]:text-center [&_h3]:text-[13px] [&_h3]:font-medium [&_h3]:text-muted">
+                <h3>@SectionLabel(section.Key)</h3>
+                @foreach (var row in section.GroupBy(seat => seat.Row).OrderBy(group => group.Key))
+                {
+                    <div class="mx-auto my-2 grid w-max grid-cols-[24px_minmax(max-content,1fr)_24px] items-center gap-2">
+                        <span class="text-center text-xs text-muted tabular-nums">@row.Key</span>
+                        <div class="flex gap-1">
+                            @foreach (var seat in row.OrderBy(seat => seat.Number))
+                            {
+                                var selected = SelectedSeatIds.Contains(seat.SeatId);
+                                <button type="button"
+                                        class="@SeatClasses(seat, selected)"
+                                        disabled="@(!seat.IsAvailable)"
+                                        aria-pressed="@selected"
+                                        aria-label="Row @seat.Row seat @seat.Number, @SeatTypeLabel(seat.Type), @(seat.IsAvailable ? selected ? "selected" : "available" : "booked")"
+                                        @onclick="() => OnSeatClicked.InvokeAsync(seat.SeatId)">
+                                    @seat.Number
+                                </button>
+                            }
+                        </div>
+                        <span class="text-center text-xs text-muted tabular-nums">@row.Key</span>
+                    </div>
+                }
+            </section>
+        }
+        <div class="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-3 text-xs text-muted [&_span]:inline-flex [&_span]:items-center [&_span]:gap-2" aria-label="Seat legend">
+            <span><i class="inline-block size-4 rounded-sm border border-line-strong bg-raised"></i>Available</span>
+            <span><i class="inline-block size-4 rounded-sm border border-gold bg-gold"></i>Selected</span>
+            <span><i class="inline-block size-4 rounded-sm border border-line bg-surface"></i>Booked</span>
+            <span><i class="inline-block size-4 rounded-sm border border-premium-line bg-premium"></i>Premium</span>
+            <span><i class="inline-block size-4 rounded-sm border border-access-line bg-access"></i>Accessible</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ScreeningSeatDto> Seats { get; set; } = [];
+    [Parameter, EditorRequired] public HashSet<Guid> SelectedSeatIds { get; set; } = [];
+    [Parameter] public EventCallback<Guid> OnSeatClicked { get; set; }
+
+    private static string SectionLabel(SeatSection section) => section switch
+    {
+        SeatSection.Stalls => "Stalls",
+        SeatSection.Balcony => "Balcony",
+        _ => section.ToString()
+    };
+
+    private static string SeatTypeLabel(SeatType type) => type switch
+    {
+        SeatType.Premium => "premium seat",
+        SeatType.Accessible => "accessible seat",
+        _ => "standard seat"
+    };
+
+    private static string SeatClasses(ScreeningSeatDto seat, bool selected)
+    {
+        const string shared = "size-9 rounded-t-lg rounded-b-sm border p-0 text-xs font-medium tabular-nums transition-colors duration-120 ease-soft";
+        if (selected)
+        {
+            return $"{shared} cursor-pointer border-gold bg-gold text-on-gold";
+        }
+
+        if (!seat.IsAvailable)
+        {
+            return $"{shared} cursor-not-allowed border-line bg-surface text-booked-ink";
+        }
+
+        var colors = seat.Type switch
+        {
+            SeatType.Premium => "border-premium-line bg-premium text-premium-ink",
+            SeatType.Accessible => "border-access-line bg-access text-access-ink",
+            _ => "border-line-strong bg-raised text-ink-2"
+        };
+        return $"{shared} cursor-pointer enabled:hover:border-ink-2 {colors}";
+    }
+}

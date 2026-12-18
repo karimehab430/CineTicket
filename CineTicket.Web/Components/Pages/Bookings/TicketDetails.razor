@@ -1,0 +1,57 @@
+@page "/tickets/{Id:guid}"
+@inherits UserTimeZoneComponent
+@attribute [Authorize(Roles = "Customer,Admin")]
+@inject BookingApiClient Bookings
+
+<PageTitle>Ticket details | CineTicket</PageTitle>
+
+<section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+    @if (_loading)
+    {
+        <LoadingIndicator Message="Loading ticket details…" />
+    }
+    else if (_error is not null)
+    {
+        <ErrorMessage Message="@_error" />
+    }
+    else if (_ticket is not null)
+    {
+        <article class="mx-auto w-[min(560px,100%)] rounded-dialog border border-line bg-surface p-8">
+            <p class="mb-2 text-[13px] font-normal text-muted">CineTicket admission</p>
+            <h1>@_ticket.MovieTitle</h1>
+            <p class="my-4 text-ink-2">@UserTimeZone.ToLocalTime(_ticket.ScreeningStartTimeUtc).ToString("dddd, MMMM d · h:mm tt")</p>
+            <div class="my-6 border-y-2 border-dashed border-line-strong py-6 text-center text-4xl font-semibold text-gold tabular-nums">@_ticket.Row@_ticket.Number</div>
+            <div class="flex justify-between gap-4 border-b border-line py-2 text-sm text-muted [&_strong]:text-right [&_strong]:font-medium [&_strong]:text-ink [&_strong]:tabular-nums"><span>Ticket ID</span><strong>@_ticket.Id</strong></div>
+            <div class="flex justify-between gap-4 border-b border-line py-2 text-sm text-muted [&_strong]:text-right [&_strong]:font-medium [&_strong]:text-ink [&_strong]:tabular-nums"><span>Price paid</span><strong>@_ticket.PricePaid.ToString("C")</strong></div>
+            <div class="flex justify-between gap-4 border-b border-line py-2 text-sm text-muted [&_strong]:text-right [&_strong]:font-medium [&_strong]:text-ink [&_strong]:tabular-nums"><span>Status</span><strong>@_ticket.Status</strong></div>
+            <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink mt-6" href="/bookings">Back to my bookings</a>
+        </article>
+    }
+</section>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private TicketDto? _ticket;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _ticket = await Bookings.GetTicketAsync(Id);
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Detail;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

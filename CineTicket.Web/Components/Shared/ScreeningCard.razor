@@ -1,0 +1,18 @@
+@inherits UserTimeZoneComponent
+
+<article class="flex items-center justify-between gap-5 rounded-card border border-line bg-surface p-4 max-[700px]:p-3 [&_h3]:mb-1 [&_h3]:text-lg [&_h3]:tabular-nums">
+    <div>
+        <p class="mb-1 text-[13px] font-normal text-muted">@UserTimeZone.ToLocalTime(Screening.StartTimeUtc).ToString("ddd, MMM d")</p>
+        <h3>@UserTimeZone.ToLocalTime(Screening.StartTimeUtc).ToString("h:mm tt")</h3>
+        <p class="text-muted">@Screening.CinemaHall.Name</p>
+    </div>
+    <div class="flex flex-col items-end gap-1 whitespace-nowrap [&_strong]:tabular-nums">
+        <span class="text-muted">From</span>
+        <strong>@Screening.BasePrice.ToString("C")</strong>
+        <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" href="/screenings/@Screening.Id/seats">Select seats</a>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public ScreeningDto Screening { get; set; } = null!;
+}

@@ -1,0 +1,43 @@
+@inherits LayoutComponentBase
+@inject IJSRuntime JS
+@inject UserTimeZone UserTimeZone
+
+<div class="min-h-screen">
+    <NavMenu />
+    <div class="m-auto grid w-full max-w-360 grid-cols-[240px_minmax(0,1fr)] gap-0 max-[700px]:block">
+        <aside class="flex min-h-[calc(100vh_-_72px)] flex-col border-r border-line px-4 py-6 max-[700px]:min-h-0 max-[700px]:border-r-0 max-[700px]:border-b max-[700px]:p-4" aria-label="Administration navigation">
+            <div class="border-b border-line px-3 pb-4 max-[700px]:hidden [&_strong]:block [&_strong]:text-base [&_strong]:font-semibold">
+                <span class="mb-2 text-[13px] font-normal text-muted">Workspace</span>
+                <strong>Administration</strong>
+            </div>
+
+            <nav class="grid gap-1 py-4 max-[700px]:flex max-[700px]:overflow-x-auto max-[700px]:py-1 [&_a]:rounded-control [&_a]:px-3 [&_a]:py-2 [&_a]:text-sm [&_a]:text-ink-2 [&_a]:transition-colors [&_a]:duration-120 [&_a]:ease-soft max-[700px]:[&_a]:whitespace-nowrap [&_a:hover]:bg-hover [&_a:hover]:text-ink [&_a.active]:bg-raised [&_a.active]:text-ink [&_a.active]:shadow-[inset_2px_0_0_var(--color-gold)]">
+                <NavLink href="/admin" Match="NavLinkMatch.All">Overview</NavLink>
+                <AuthorizeView Roles="Admin">
+                    <Authorized>
+                        <NavLink href="/admin/movies">Movies</NavLink>
+                        <NavLink href="/admin/halls">Cinema halls</NavLink>
+                        <NavLink href="/admin/bookings">Bookings</NavLink>
+                    </Authorized>
+                </AuthorizeView>
+                <AuthorizeView Roles="Admin,TheaterManager">
+                    <Authorized><NavLink href="/admin/screenings">Screenings</NavLink></Authorized>
+                </AuthorizeView>
+            </nav>
+            <a class="mx-3 mt-auto mb-0 text-[13px] text-muted max-[700px]:hidden" href="/">← Back to cinema</a>
+        </aside>
+        <main class="min-w-0 p-[clamp(24px,4vw,48px)] max-[700px]:px-4 max-[700px]:py-6 [&_h1]:mb-2">
+            @Body
+        </main>
+    </div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await UserTimeZone.InitializeAsync(JS);
+        }
+    }
+}
+</div>

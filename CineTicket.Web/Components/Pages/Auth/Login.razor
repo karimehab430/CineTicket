@@ -1,0 +1,74 @@
+@page "/login"
+@inject AuthApiClient Authentication
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in | CineTicket</PageTitle>
+
+<section class="mx-auto my-14 w-[min(540px,calc(100%_-_32px))] rounded-dialog border border-line bg-surface p-[clamp(24px,5vw,40px)] [&_h1]:mb-2">
+    <p class="mb-2 text-[13px] font-normal text-muted">Account</p>
+    <h1>Sign in</h1>
+    <p class="text-muted">Access your tickets and upcoming screenings.</p>
+    <ErrorMessage Message="@_error" />
+    <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2">
+            <label for="login-email">Email</label>
+            <InputText id="login-email" class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_model.Email" autocomplete="email" />
+            <ValidationMessage For="@(() => _model.Email)" />
+        </div>
+        <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2">
+            <label for="login-password">Password</label>
+            <InputText id="login-password" class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" type="password" @bind-Value="_model.Password" autocomplete="current-password" />
+            <ValidationMessage For="@(() => _model.Password)" />
+        </div>
+        <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" type="submit" disabled="@_submitting">
+            @(_submitting ? "Signing in…" : "Sign in")
+        </button>
+    </EditForm>
+    <p class="mt-6 mb-0 text-sm text-muted [&_a]:font-medium [&_a]:text-gold">New to CineTicket? <a href="/register">Create an account</a></p>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private LoginFormModel _model = new();
+    private bool _submitting;
+    private string? _error;
+
+    private async Task SubmitAsync()
+    {
+        _submitting = true;
+        _error = null;
+        try
+        {
+            await Authentication.LoginAsync(new LoginRequest(_model.Email.Trim(), _model.Password));
+            Navigation.NavigateTo(GetSafeReturnUrl());
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.StatusCode == System.Net.HttpStatusCode.Unauthorized
+                ? "The email or password was not accepted."
+                : exception.Detail;
+        }
+        finally
+        {
+            _model.Password = string.Empty;
+            _submitting = false;
+        }
+    }
+
+    private string GetSafeReturnUrl()
+    {
+        if (!string.IsNullOrWhiteSpace(ReturnUrl) &&
+            ReturnUrl.StartsWith("/", StringComparison.Ordinal) &&
+            !ReturnUrl.StartsWith("//", StringComparison.Ordinal) &&
+            !ReturnUrl.Contains('\\'))
+        {
+            return ReturnUrl;
+        }
+
+        return "/";
+    }
+}

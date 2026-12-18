@@ -1,0 +1,156 @@
+@page "/admin/movies"
+@attribute [Authorize(Roles = "Admin")]
+@layout AdminLayout
+@inject MovieApiClient MovieApi
+
+<PageTitle>Movies | CineTicket Administration</PageTitle>
+
+<p class="mb-2 text-[13px] font-normal text-muted">Catalog management</p>
+<h1>Movies</h1>
+<p class="text-muted">Manage the active movie catalog. Deactivated movies are not returned by the current list endpoint.</p>
+
+<ErrorMessage Message="@_error" OnRetry="LoadAsync" />
+@if (_success is not null) { <div class="rounded-card border border-success-line bg-success-surface px-4 py-3 text-ink">@_success</div> }
+
+<div class="my-6 flex flex-wrap items-center justify-between gap-3">
+    <InputText class="min-h-11 rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y max-w-80 w-full" placeholder="Search movies" @bind-Value="_search" />
+    <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" @onclick="StartCreate">Add movie</button>
+</div>
+
+@if (_loading)
+{
+    <LoadingIndicator Message="Loading movies…" />
+}
+else if (!_filteredMovies.Any())
+{
+    <EmptyState Title="No movies found" Message="Try another search or add a movie to your catalog." />
+}
+else
+{
+    <div class="overflow-x-auto rounded-card border border-line">
+        <table class="w-full min-w-170 border-collapse bg-surface [&_th]:border-b [&_th]:border-line [&_th]:bg-raised [&_th]:px-4 [&_th]:py-3 [&_th]:text-left [&_th]:align-middle [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted [&_td]:border-b [&_td]:border-line [&_td]:px-4 [&_td]:py-3 [&_td]:text-left [&_td]:align-middle [&_td]:text-sm [&_td]:text-ink [&_tbody_tr:hover_td]:bg-hover [&_tr:last-child_td]:border-b-0">
+            <thead><tr><th>Title</th><th>Runtime</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+                @foreach (var movie in _filteredMovies)
+                {
+                    <tr>
+                        <td><strong>@movie.Title</strong><div class="text-muted">@movie.Description</div></td>
+                        <td>@movie.DurationMinutes min</td>
+                        <td><span class="inline-flex rounded-md border border-success-line bg-success-surface px-2 py-1 text-xs font-medium text-success">Active</span></td>
+                        <td><div class="flex flex-wrap gap-2">
+                            <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="() => StartEdit(movie)">Edit</button>
+                            <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-danger-line bg-danger-surface text-danger hover:bg-danger-line hover:text-ink" @onclick="() => _pendingDeactivate = movie">Deactivate</button>
+                        </div></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (_editing)
+{
+    <div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-5" role="presentation">
+        <section class="w-[min(480px,100%)] rounded-dialog border border-line-strong bg-raised p-6 [&_h2]:mt-0" role="dialog" aria-modal="true" aria-labelledby="movie-form-title">
+            <p class="mb-2 text-[13px] font-normal text-muted">Catalog</p>
+            <h2 id="movie-form-title">@(_editingId is null ? "Add a movie" : "Edit movie")</h2>
+            <EditForm Model="_form" OnValidSubmit="SaveAsync">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Title</label><InputText class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_form.Title" /><ValidationMessage For="@(() => _form.Title)" /></div>
+                <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Description</label><InputTextArea class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_form.Description" /><ValidationMessage For="@(() => _form.Description)" /></div>
+                <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Runtime (minutes)</label><InputNumber class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_form.DurationMinutes" /><ValidationMessage For="@(() => _form.DurationMinutes)" /></div>
+                <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Poster URL (optional)</label><InputText class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_form.PosterUrl" /><ValidationMessage For="@(() => _form.PosterUrl)" /></div>
+                <ErrorMessage Message="@_formError" />
+                <div class="mt-6 flex justify-end gap-2"><button type="button" class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="CloseForm">Cancel</button><button type="submit" class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" disabled="@_saving">@(_saving ? "Saving…" : "Save movie")</button></div>
+            </EditForm>
+        </section>
+    </div>
+}
+
+@if (_pendingDeactivate is not null)
+{
+    <div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-5"><section class="w-[min(480px,100%)] rounded-dialog border border-line-strong bg-raised p-6 [&_h2]:mt-0" role="dialog" aria-modal="true"><h2>Deactivate this movie?</h2><p class="text-muted">“@_pendingDeactivate.Title” will no longer appear in the public catalog.</p><div class="mt-6 flex justify-end gap-2"><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="() => _pendingDeactivate = null">Keep active</button><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-danger-line bg-danger-surface text-danger hover:bg-danger-line hover:text-ink" disabled="@_saving" @onclick="DeactivateAsync">Deactivate</button></div></section></div>
+}
+
+@code {
+    private List<MovieDto> _movies = [];
+    private IEnumerable<MovieDto> _filteredMovies => _movies.Where(movie => string.IsNullOrWhiteSpace(_search) || movie.Title.Contains(_search, StringComparison.OrdinalIgnoreCase));
+    private MovieFormModel _form = new();
+    private MovieDto? _pendingDeactivate;
+    private Guid? _editingId;
+    private string _search = string.Empty;
+    private string? _error;
+    private string? _formError;
+    private string? _success;
+    private bool _loading = true;
+    private bool _editing;
+    private bool _saving;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await MovieApi.GetMoviesAsync(1, 100);
+            _movies = result.Items.ToList();
+        }
+        catch (ApiException exception) { _error = exception.Detail; }
+        finally { _loading = false; }
+    }
+
+    private void StartCreate()
+    {
+        _form = new MovieFormModel();
+        _editingId = null;
+        _formError = null;
+        _editing = true;
+    }
+
+    private void StartEdit(MovieDto movie)
+    {
+        _form = new MovieFormModel { Title = movie.Title, Description = movie.Description, DurationMinutes = movie.DurationMinutes, PosterUrl = movie.PosterUrl };
+        _editingId = movie.Id;
+        _formError = null;
+        _editing = true;
+    }
+
+    private void CloseForm() => _editing = false;
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        _formError = null;
+        try
+        {
+            var request = new MovieWriteRequest(_form.Title.Trim(), _form.Description.Trim(), _form.DurationMinutes, EmptyToNull(_form.PosterUrl));
+            if (_editingId is Guid id) await MovieApi.UpdateMovieAsync(id, request);
+            else await MovieApi.CreateMovieAsync(request);
+            _editing = false;
+            _success = "Movie saved.";
+            await LoadAsync();
+        }
+        catch (ApiException exception) { _formError = exception.Detail; }
+        finally { _saving = false; }
+    }
+
+    private async Task DeactivateAsync()
+    {
+        if (_pendingDeactivate is null) return;
+        _saving = true;
+        try
+        {
+            await MovieApi.DeactivateMovieAsync(_pendingDeactivate.Id);
+            _success = "Movie deactivated.";
+            _pendingDeactivate = null;
+            await LoadAsync();
+        }
+        catch (ApiException exception) { _error = exception.Detail; }
+        finally { _saving = false; }
+    }
+
+    private static string? EmptyToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}

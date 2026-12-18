@@ -1,0 +1,149 @@
+@page "/movies/{Id:guid}"
+@inject MovieApiClient Movies
+@inject ScreeningApiClient Screenings
+
+<PageTitle>@(_movie?.Title ?? "Movie details") | CineTicket</PageTitle>
+
+@if (_loading)
+{
+    <section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8"><LoadingIndicator Message="Loading film details…" /></section>
+}
+else if (_error is not null)
+{
+    <section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8"><ErrorMessage Message="@_error" OnRetry="LoadAsync" /></section>
+}
+else if (_movie is not null)
+{
+    <section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+        <div class="grid grid-cols-[minmax(240px,336px)_minmax(0,1fr)] items-start gap-[clamp(32px,6vw,72px)] max-[700px]:grid-cols-1 max-[700px]:gap-6">
+            @if (!string.IsNullOrWhiteSpace(_movie.PosterUrl))
+            {
+                <img class="max-h-135 w-full rounded-card object-cover max-[700px]:max-h-98 max-[700px]:w-[min(260px,80%)]" src="@_movie.PosterUrl" alt="Poster for @_movie.Title" />
+            }
+            else
+            {
+                <div class="max-h-135 w-full rounded-card object-cover max-[700px]:max-h-98 max-[700px]:w-[min(260px,80%)] grid place-items-center bg-raised p-6 text-center text-sm text-muted" role="img" aria-label="No poster available for @_movie.Title">Poster unavailable</div>
+            }
+            <div class="[&_h1]:mt-1 [&_h1]:mb-3 [&_h1]:text-[length:clamp(2rem,4vw,3rem)] [&_h1]:tracking-tight">
+                <p class="mb-2 text-[13px] font-normal text-muted">Now showing</p>
+                <h1>@_movie.Title</h1>
+                <p class="text-muted">@_movie.DurationMinutes minutes</p>
+                <p class="max-w-190 text-base leading-[1.75] whitespace-pre-line text-ink-2">@_movie.Description</p>
+                <div class="mt-10 mb-4 flex items-end justify-between gap-4 [&_h1]:m-0 [&_h2]:m-0">
+                    <div>
+                        <p class="mb-2 text-[13px] font-normal text-muted">Choose a showtime</p>
+                        <h2>Upcoming screenings</h2>
+                    </div>
+                </div>
+                @if (_screeningsLoading)
+                {
+                    <LoadingIndicator Message="Loading available showtimes…" />
+                }
+                else if (_screeningsError is not null)
+                {
+                    <ErrorMessage Message="@_screeningsError" OnRetry="LoadScreeningsAsync" />
+                }
+                else if (_screenings is { Items.Count: > 0 })
+                {
+                    <div class="mt-5 grid grid-cols-2 gap-4 max-[980px]:grid-cols-1">
+                        @foreach (var screening in _screenings.Items)
+                        {
+                            <ScreeningCard Screening="screening" />
+                        }
+                    </div>
+                    @if (ScreeningTotalPages > 1)
+                    {
+                        <div class="mt-8 flex items-center justify-center gap-4">
+                            <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_screeningPage == 1)" @onclick="PreviousScreeningPage">Previous</button>
+                            <span class="text-muted">Page @_screeningPage of @ScreeningTotalPages</span>
+                            <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_screeningPage >= ScreeningTotalPages)" @onclick="NextScreeningPage">Next</button>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <EmptyState Title="No upcoming screenings" Message="There are no scheduled showtimes for this film right now." />
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private MovieDto? _movie;
+    private PagedResult<ScreeningDto>? _screenings;
+    private bool _loading = true;
+    private bool _screeningsLoading;
+    private string? _error;
+    private string? _screeningsError;
+    private int _screeningPage = 1;
+    private const int ScreeningPageSize = 10;
+    private int ScreeningTotalPages => _screenings is null ? 0 :
+        Math.Max(1, (int)Math.Ceiling((double)_screenings.TotalCount / ScreeningPageSize));
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _movie = await Movies.GetMovieAsync(Id);
+            _screeningPage = 1;
+            await LoadScreeningsAsync();
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Detail;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadScreeningsAsync()
+    {
+        if (_movie is null)
+        {
+            return;
+        }
+
+        _screeningsLoading = true;
+        _screeningsError = null;
+        try
+        {
+            _screenings = await Screenings.GetMovieScreeningsAsync(_movie.Id, _screeningPage,
+                ScreeningPageSize, DateTimeOffset.UtcNow);
+        }
+        catch (ApiException exception)
+        {
+            _screeningsError = exception.Detail;
+        }
+        finally
+        {
+            _screeningsLoading = false;
+        }
+    }
+
+    private async Task PreviousScreeningPage()
+    {
+        if (_screeningPage > 1)
+        {
+            _screeningPage--;
+            await LoadScreeningsAsync();
+        }
+    }
+
+    private async Task NextScreeningPage()
+    {
+        if (_screeningPage < ScreeningTotalPages)
+        {
+            _screeningPage++;
+            await LoadScreeningsAsync();
+        }
+    }
+}

@@ -1,0 +1,46 @@
+﻿@inject NavigationManager Navigation
+
+<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized Context="authState">
+                <LayoutView Layout="typeof(Layout.MainLayout)">
+                    @if (authState.User.Identity?.IsAuthenticated == true)
+                    {
+                        <section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+                            <h1>Access restricted</h1>
+                            <p>Your account does not have permission to view this page.</p>
+                            <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" href="/">Return home</a>
+                        </section>
+                    }
+                    else
+                    {
+                        <section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+                            <h1>Sign in required</h1>
+                            <p>Sign in to continue to this page.</p>
+                            <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" href="@LoginUrl">Sign in</a>
+                        </section>
+                    }
+                </LayoutView>
+            </NotAuthorized>
+            <Authorizing>
+                <LayoutView Layout="typeof(Layout.MainLayout)">
+                    <p class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">Checking your access…</p>
+                </LayoutView>
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>
+
+@code {
+    private string LoginUrl
+    {
+        get
+        {
+            var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri);
+            var localPath = relativePath.StartsWith('/') ? relativePath : $"/{relativePath}";
+            return $"/login?returnUrl={Uri.EscapeDataString(localPath)}";
+        }
+    }
+}

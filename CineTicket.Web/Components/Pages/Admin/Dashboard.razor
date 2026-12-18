@@ -1,0 +1,114 @@
+@page "/admin"
+@inherits UserTimeZoneComponent
+@attribute [Authorize(Roles = "Admin")]
+@layout AdminLayout
+@inject MovieApiClient Movies
+@inject ScreeningApiClient Screenings
+@inject BookingApiClient Bookings
+
+<PageTitle>Administration | CineTicket</PageTitle>
+
+<p class="mb-2 text-[13px] font-normal text-muted">Overview</p>
+<h1>Good evening.</h1>
+<p class="text-muted">A live view of your catalog and upcoming activity.</p>
+
+@if (_loading)
+{
+    <LoadingIndicator Message="Loading operational overview…" />
+}
+else if (_error is not null)
+{
+    <ErrorMessage Message="@_error" OnRetry="LoadAsync" />
+}
+else
+{
+    <div class="my-6 grid grid-cols-3 gap-4 max-[700px]:grid-cols-1">
+        <article class="rounded-card border border-line bg-surface p-5 [&_span]:block [&_span]:text-[13px] [&_span]:text-muted [&_strong]:mt-2 [&_strong]:block [&_strong]:text-3xl [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums"><span>Active movies</span><strong>@_activeMovieCount</strong></article>
+        <article class="rounded-card border border-line bg-surface p-5 [&_span]:block [&_span]:text-[13px] [&_span]:text-muted [&_strong]:mt-2 [&_strong]:block [&_strong]:text-3xl [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums"><span>Upcoming screenings</span><strong>@_upcomingScreeningCount</strong></article>
+        <article class="rounded-card border border-line bg-surface p-5 [&_span]:block [&_span]:text-[13px] [&_span]:text-muted [&_strong]:mt-2 [&_strong]:block [&_strong]:text-3xl [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums"><span>Bookings</span><strong>@_bookingCount</strong></article>
+    </div>
+    <p class="text-[13px] text-muted">Counts come from backend pagination totals. Revenue reporting is not available in the current API.</p>
+
+    <div class="grid grid-cols-2 gap-4 max-[980px]:grid-cols-1">
+        <section class="rounded-card border border-line bg-surface p-5">
+            <div class="mb-6 flex items-end justify-between gap-4 [&_h1]:m-0 [&_h2]:m-0"><h2>Recent bookings</h2><a class="text-sm font-medium text-gold hover:text-gold-hover" href="/admin/bookings">All bookings</a></div>
+            @if (_recentBookings.Count == 0)
+            {
+                <EmptyState Title="No bookings yet" Message="Recent customer bookings will appear here." />
+            }
+            else
+            {
+                <div class="grid">
+                    @foreach (var booking in _recentBookings)
+                    {
+                        <div class="flex items-center justify-between gap-4 border-b border-line py-3 text-sm last:border-b-0 [&_strong]:font-medium [&_div_span]:block [&_div_span]:text-[13px] [&_div_span]:text-muted">
+                            <a href="@($"/admin/bookings/{booking.Id:D}")"><strong>@booking.MovieTitle</strong></a><span>@UserTimeZone.ToLocalTime(booking.CreatedAtUtc).ToString("MMM d · h:mm tt")</span>
+                            <span>@booking.TotalAmount.ToString("C")</span>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+        <section class="rounded-card border border-line bg-surface p-5">
+            <div class="mb-6 flex items-end justify-between gap-4 [&_h1]:m-0 [&_h2]:m-0"><h2>Upcoming screenings</h2><a class="text-sm font-medium text-gold hover:text-gold-hover" href="/admin/screenings">Manage</a></div>
+            @if (_upcomingScreenings.Count == 0)
+            {
+                <EmptyState Title="No upcoming screenings" Message="There are no scheduled screenings in the API right now." />
+            }
+            else
+            {
+                <div class="grid">
+                    @foreach (var screening in _upcomingScreenings)
+                    {
+                        <div class="flex items-center justify-between gap-4 border-b border-line py-3 text-sm last:border-b-0 [&_strong]:font-medium [&_div_span]:block [&_div_span]:text-[13px] [&_div_span]:text-muted">
+                            <div><strong>@screening.Movie.Title</strong><span>@UserTimeZone.ToLocalTime(screening.StartTimeUtc).ToString("MMM d · h:mm tt") · @screening.CinemaHall.Name</span></div>
+                            <span>@screening.BasePrice.ToString("C")</span>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private int _activeMovieCount;
+    private int _upcomingScreeningCount;
+    private int _bookingCount;
+    private IReadOnlyList<BookingDto> _recentBookings = [];
+    private IReadOnlyList<ScreeningDto> _upcomingScreenings = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var moviesTask = Movies.GetMoviesAsync(1, 1);
+            var screeningsTask = Screenings.GetScreeningsAsync(1, 5, fromUtc: now, status: ScreeningStatus.Scheduled);
+            var bookingsTask = Bookings.GetBookingsAsync(new BookingQuery(1, 5));
+            await Task.WhenAll(moviesTask, screeningsTask, bookingsTask);
+            var movies = await moviesTask;
+            var screenings = await screeningsTask;
+            var bookings = await bookingsTask;
+            _activeMovieCount = movies.TotalCount;
+            _upcomingScreeningCount = screenings.TotalCount;
+            _bookingCount = bookings.TotalCount;
+            _recentBookings = bookings.Items.OrderByDescending(booking => booking.CreatedAtUtc).ToArray();
+            _upcomingScreenings = screenings.Items;
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Detail;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

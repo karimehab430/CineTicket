@@ -1,0 +1,27 @@
+
+# Environment variables
+.env
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# NuGet
+packages/
+
+# Test results
+TestResults/
+
+# Logs
+*.log
+
+# Docker
+docker-data/
+
+# Local dev scripts
+scripts/

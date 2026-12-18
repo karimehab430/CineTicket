@@ -1,0 +1,46 @@
+﻿@inject AuthApiClient Authentication
+@inject NavigationManager Navigation
+
+<header class="sticky top-0 z-20 border-b border-line bg-canvas">
+    <div class="mx-auto flex min-h-18 w-[min(1240px,calc(100%_-_48px))] items-center gap-10 max-[700px]:min-h-16 max-[700px]:w-[calc(100%_-_32px)] max-[700px]:flex-wrap max-[700px]:gap-3 max-[700px]:py-3">
+        <a class="inline-flex items-center gap-2 text-lg font-semibold whitespace-nowrap" href="/" aria-label="CineTicket home">
+            <span class="grid size-8 place-items-center rounded-control bg-gold font-semibold text-on-gold">C</span>
+            <span>Cine<span class="text-gold">Ticket</span></span>
+        </a>
+        <nav class="flex flex-1 items-center gap-6 max-[700px]:order-3 max-[700px]:basis-full [&_a]:text-sm [&_a]:text-ink-2 [&_a]:transition-colors [&_a]:duration-120 [&_a]:ease-soft [&_a:hover]:text-ink [&_a.active]:pb-1 [&_a.active]:text-ink [&_a.active]:shadow-[inset_0_-2px_0_var(--color-gold)]" aria-label="Main navigation">
+            <NavLink href="/" Match="NavLinkMatch.All">Now showing</NavLink>
+            <NavLink href="/screenings">Showtimes</NavLink>
+        </nav>
+        <div class="flex items-center gap-4 max-[700px]:ml-auto max-[700px]:gap-2">
+            <ApiUserInitializer />
+            <AuthorizeView>
+                <Authorized Context="authState">
+                    <AuthorizeView Roles="Customer">
+                        <Authorized><NavLink class="text-sm text-ink-2 transition-colors duration-120 ease-soft hover:text-ink [&.active]:pb-1 [&.active]:text-ink [&.active]:shadow-[inset_0_-2px_0_var(--color-gold)]" href="/bookings">My bookings</NavLink></Authorized>
+                    </AuthorizeView>
+                    <AuthorizeView Roles="Admin">
+                        <Authorized><NavLink class="text-sm text-ink-2 transition-colors duration-120 ease-soft hover:text-ink [&.active]:pb-1 [&.active]:text-ink [&.active]:shadow-[inset_0_-2px_0_var(--color-gold)]" href="/admin">Admin</NavLink></Authorized>
+                    </AuthorizeView>
+                    <AuthorizeView Roles="TheaterManager">
+                        <Authorized><NavLink class="text-sm text-ink-2 transition-colors duration-120 ease-soft hover:text-ink [&.active]:pb-1 [&.active]:text-ink [&.active]:shadow-[inset_0_-2px_0_var(--color-gold)]" href="/admin/screenings">Manage screenings</NavLink></Authorized>
+                    </AuthorizeView>
+                    <span class="max-w-48 truncate text-sm text-muted max-[700px]:hidden">@authState.User.Identity?.Name</span>
+                    <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-transparent bg-transparent text-ink-2 hover:bg-hover hover:text-ink" type="button" @onclick="Logout">Sign out</button>
+                </Authorized>
+                <NotAuthorized>
+                    <NavLink class="text-sm text-ink-2 transition-colors duration-120 ease-soft hover:text-ink" href="/login">Sign in</NavLink>
+                    <NavLink class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" href="/register">Register</NavLink>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+</header>
+
+@code {
+    private void Logout()
+    {
+        Authentication.Logout();
+        Navigation.NavigateTo("/");
+    }
+}
+

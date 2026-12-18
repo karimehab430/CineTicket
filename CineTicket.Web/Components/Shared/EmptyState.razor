@@ -1,0 +1,15 @@
+<section class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-card border border-dashed border-line-strong px-5 py-8 text-center text-muted [&_h2]:m-0 [&_h2]:text-xl [&_h2]:text-ink [&_p]:m-0 [&_p]:max-w-135 [&_p]:leading-relaxed">
+    <span class="text-2xl text-muted" aria-hidden="true">—</span>
+    <h2>@Title</h2>
+    <p>@Message</p>
+    @if (ChildContent is not null)
+    {
+        <div class="mt-2">@ChildContent</div>
+    }
+</section>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Nothing here yet";
+    [Parameter] public string Message { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

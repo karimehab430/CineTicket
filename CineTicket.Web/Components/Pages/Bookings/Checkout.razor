@@ -1,0 +1,170 @@
+@page "/bookings/checkout"
+@inherits UserTimeZoneComponent
+@attribute [Authorize(Roles = "Customer")]
+@inject ScreeningApiClient Screenings
+@inject BookingApiClient Bookings
+@inject BookingFlowState BookingFlow
+@inject NavigationManager Navigation
+
+<PageTitle>Checkout | CineTicket</PageTitle>
+
+<section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+    <div class="mb-6 flex items-end justify-between gap-4 [&_h1]:m-0 [&_h2]:m-0">
+        <div>
+            <p class="mb-2 text-[13px] font-normal text-muted">Review your order</p>
+            <h1>Checkout</h1>
+        </div>
+        <a class="text-sm font-medium text-gold hover:text-gold-hover" href="@SeatSelectionUrl">Back to seat selection</a>
+    </div>
+
+    @if (_loading)
+    {
+        <LoadingIndicator Message="Rechecking seat availability…" />
+    }
+    else if (_error is not null)
+    {
+        <ErrorMessage Message="@_error" />
+        @if (BookingFlow.ScreeningId.HasValue)
+        {
+            <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" href="@SeatSelectionUrl">Return to seat selection</a>
+        }
+    }
+    else if (_screening is not null)
+    {
+        @if (_seatsChanged)
+        {
+            <div class="my-4 flex items-center justify-between gap-5 rounded-card border border-danger-line bg-danger-surface p-4 text-ink [&_p]:mt-1 [&_p]:mb-0 [&_p]:text-ink-2" role="alert">
+                <div><strong>Availability changed</strong><p>One or more selected seats are no longer available. Return to the seat map and choose again.</p></div>
+                <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" href="@SeatSelectionUrl">Refresh seat map</a>
+            </div>
+        }
+
+        <div class="grid grid-cols-[minmax(0,1fr)_332px] items-start gap-6 max-[980px]:grid-cols-1 [&_h2]:mb-2">
+            <section class="rounded-card border border-line bg-surface p-5">
+                <p class="mb-2 text-[13px] font-normal text-muted">Screening</p>
+                <h2>@_screening.Movie.Title</h2>
+                <p class="text-muted">@UserTimeZone.ToLocalTime(_screening.StartTimeUtc).ToString("dddd, MMMM d · h:mm tt")</p>
+                <p class="text-muted">@_screening.CinemaHall.Name</p>
+                <h3 class="mt-8 text-base">Selected seats</h3>
+                <div class="my-4 flex flex-wrap gap-2">
+                    @foreach (var seat in _selectedSeats)
+                    {
+                        <span class="rounded-md border border-line-strong bg-raised px-2 py-1 text-xs text-ink-2 tabular-nums">@seat.Row@seat.Number · @seat.TicketPrice.ToString("C")</span>
+                    }
+                </div>
+            </section>
+            <aside class="sticky top-24 rounded-card border border-line bg-surface p-5 max-[980px]:static [&_h2]:mb-3 [&_h2]:text-lg">
+                <h2>Order summary</h2>
+                <div class="flex justify-between gap-4 border-b border-line py-2 text-sm text-muted [&_strong]:text-right [&_strong]:font-medium [&_strong]:text-ink [&_strong]:tabular-nums"><span>Tickets</span><strong>@_selectedSeats.Count</strong></div>
+                <div class="flex justify-between gap-4 border-b border-line py-2 text-sm text-muted [&_strong]:text-right [&_strong]:font-medium [&_strong]:text-ink [&_strong]:tabular-nums"><span>Price per seat</span><strong>@_screening.BasePrice.ToString("C")</strong></div>
+                <div class="my-4 flex justify-between text-base [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums"><span>Total</span><strong>@Total.ToString("C")</strong></div>
+                <p class="mt-3 mb-0 text-xs leading-normal text-muted">No payment is collected by this service. The server calculates the final booking total.</p>
+                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold w-full" type="button" disabled="@(_seatsChanged || _selectedSeats.Count == 0 || _submitting)" @onclick="() => _showConfirmation = true">
+                    @(_submitting ? "Submitting…" : "Confirm booking")
+                </button>
+            </aside>
+        </div>
+    }
+</section>
+
+@if (_showConfirmation)
+{
+    <div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-5" role="presentation">
+        <section class="w-[min(480px,100%)] rounded-dialog border border-line-strong bg-raised p-6 [&_h2]:mt-0" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+            <p class="mb-2 text-[13px] font-normal text-muted">Final check</p>
+            <h2 id="confirm-title">Confirm this booking?</h2>
+            <p>You are booking @_selectedSeats.Count seat(s) for @Total.ToString("C"). No payment will be processed.</p>
+            @if (_error is not null)
+            {
+                <ErrorMessage Message="@_error" />
+            }
+            <div class="mt-6 flex justify-end gap-2">
+                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" type="button" disabled="@_submitting" @onclick="() => _showConfirmation = false">Review again</button>
+                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" type="button" disabled="@_submitting" @onclick="SubmitBookingAsync">
+                    @(_submitting ? "Submitting…" : "Book seats")
+                </button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private ScreeningDto? _screening;
+    private IReadOnlyList<ScreeningSeatDto> _selectedSeats = [];
+    private bool _loading = true;
+    private bool _submitting;
+    private bool _showConfirmation;
+    private bool _seatsChanged;
+    private string? _error;
+    private Guid? ScreeningId => BookingFlow.ScreeningId;
+    private string SeatSelectionUrl => ScreeningId.HasValue ? $"/screenings/{ScreeningId:D}/seats" : "/screenings";
+    private decimal Total => _selectedSeats.Sum(seat => seat.TicketPrice);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (!BookingFlow.ScreeningId.HasValue || BookingFlow.SeatIds.Count == 0)
+        {
+            _error = "Your seat selection is missing. Choose seats before checkout.";
+            _loading = false;
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        try
+        {
+            var id = BookingFlow.ScreeningId.Value;
+            var screeningTask = Screenings.GetScreeningAsync(id);
+            var seatsTask = Screenings.GetSeatsAsync(id);
+            await Task.WhenAll(screeningTask, seatsTask);
+            _screening = await screeningTask;
+            var latestSeats = await seatsTask;
+            var selected = BookingFlow.SeatIds;
+            _selectedSeats = latestSeats.Where(seat => selected.Contains(seat.SeatId) && seat.IsAvailable).ToArray();
+            _seatsChanged = _selectedSeats.Count != selected.Count || _screening.Status != ScreeningStatus.Scheduled;
+            if (_seatsChanged)
+            {
+                _error = "Availability changed since you selected seats. Refresh the seat map before booking.";
+            }
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Detail;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SubmitBookingAsync()
+    {
+        if (_submitting || _screening is null || _seatsChanged || BookingFlow.SeatIds.Count == 0)
+        {
+            return;
+        }
+
+        _submitting = true;
+        _error = null;
+        try
+        {
+            var booking = await Bookings.CreateBookingAsync(new CreateBookingRequest(
+                _screening.Id, BookingFlow.SeatIds.ToArray()));
+            BookingFlow.Clear();
+            Navigation.NavigateTo($"/bookings/confirmation/{booking.Id:D}");
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.StatusCode == System.Net.HttpStatusCode.Conflict
+                ? "Those seats were just booked by another customer. Return to the seat map and choose available seats."
+                : exception.Detail;
+            _seatsChanged = exception.StatusCode == System.Net.HttpStatusCode.Conflict;
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}

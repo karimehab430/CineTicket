@@ -1,0 +1,155 @@
+@page "/admin/screenings"
+@inherits UserTimeZoneComponent
+@attribute [Authorize(Roles = "Admin,TheaterManager")]
+@layout AdminLayout
+@inject ScreeningApiClient ScreeningApi
+@inject MovieApiClient MovieApi
+@inject AdminApiClient Admin
+
+<PageTitle>Screenings | CineTicket Administration</PageTitle>
+
+<p class="mb-2 text-[13px] font-normal text-muted">Schedule management</p>
+<h1>Screenings</h1>
+<p class="text-muted">Schedule performances, update pricing, and review conflicts returned by the API.</p>
+<ErrorMessage Message="@_error" OnRetry="LoadAsync" />
+@if (_success is not null) { <div class="rounded-card border border-success-line bg-success-surface px-4 py-3 text-ink">@_success</div> }
+
+<div class="my-6 flex flex-wrap items-center justify-between gap-3">
+    <InputDate class="min-h-11 rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y w-auto" @bind-Value="_filterDate" />
+    <InputSelect class="min-h-11 rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y w-auto min-w-48" @bind-Value="_filterMovieId"><option value="">All movies</option>@foreach (var movie in _movies) { <option value="@movie.Id">@movie.Title</option> }</InputSelect>
+    <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="LoadAsync">Apply filters</button>
+    <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" @onclick="StartCreate">Schedule screening</button>
+</div>
+
+@if (_loading)
+{
+    <LoadingIndicator Message="Loading screenings…" />
+}
+else if (_screenings.Count == 0)
+{
+    <EmptyState Title="No screenings match" Message="Try another date or add a new screening." />
+}
+else
+{
+    <div class="overflow-x-auto rounded-card border border-line"><table class="w-full min-w-170 border-collapse bg-surface [&_th]:border-b [&_th]:border-line [&_th]:bg-raised [&_th]:px-4 [&_th]:py-3 [&_th]:text-left [&_th]:align-middle [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted [&_td]:border-b [&_td]:border-line [&_td]:px-4 [&_td]:py-3 [&_td]:text-left [&_td]:align-middle [&_td]:text-sm [&_td]:text-ink [&_tbody_tr:hover_td]:bg-hover [&_tr:last-child_td]:border-b-0"><thead><tr><th>Movie</th><th>Date & time</th><th>Hall</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        @foreach (var screening in _screenings)
+        {
+            <tr><td><strong>@screening.Movie.Title</strong></td><td>@UserTimeZone.ToLocalTime(screening.StartTimeUtc).ToString("MMM d, yyyy · h:mm tt")</td><td>@screening.CinemaHall.Name</td><td>@screening.BasePrice.ToString("C")</td><td>@screening.Status</td><td><div class="flex flex-wrap gap-2"><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="() => StartEdit(screening)">Edit</button>@if (screening.Status == ScreeningStatus.Scheduled) { <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-danger-line bg-danger-surface text-danger hover:bg-danger-line hover:text-ink" @onclick="() => _pendingCancel = screening">Cancel</button> }</div></td></tr>
+        }
+    </tbody></table></div>
+    @if (_totalCount > _pageSize) { <div class="mt-8 flex items-center justify-center gap-4"><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_page <= 1)" @onclick="PreviousPage">Previous</button><span>Page @_page · @_totalCount screenings</span><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_page * _pageSize >= _totalCount)" @onclick="NextPage">Next</button></div> }
+}
+
+@if (_editing)
+{
+    <div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-5"><section class="w-[min(480px,100%)] rounded-dialog border border-line-strong bg-raised p-6 [&_h2]:mt-0" role="dialog" aria-modal="true"><h2>@(_editingId is null ? "Schedule screening" : "Edit screening")</h2>
+        <EditForm Model="_form" OnValidSubmit="SaveAsync"><DataAnnotationsValidator /><ValidationSummary />
+            <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Movie</label><InputSelect class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_form.MovieId"><option value="@Guid.Empty">Select a movie</option>@foreach (var movie in _movies) { <option value="@movie.Id">@movie.Title</option> }</InputSelect><ValidationMessage For="@(() => _form.MovieId)" /></div>
+            <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Cinema hall</label><InputSelect class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_form.CinemaHallId"><option value="@Guid.Empty">Select a hall</option>@foreach (var hall in _halls) { <option value="@hall.Id">@hall.Name</option> }</InputSelect><ValidationMessage For="@(() => _form.CinemaHallId)" /></div>
+            <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Start time (local)</label><InputDate class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" Type="InputDateType.DateTimeLocal" @bind-Value="_form.StartTimeLocal" /></div>
+            <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Base ticket price</label><InputNumber class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_form.BasePrice" /><ValidationMessage For="@(() => _form.BasePrice)" /></div>
+            <ErrorMessage Message="@_formError" />
+            <div class="mt-6 flex justify-end gap-2"><button type="button" class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="() => _editing = false">Close</button><button type="submit" class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" disabled="@_saving">@(_saving ? "Saving…" : "Save schedule")</button></div>
+        </EditForm>
+    </section></div>
+}
+
+@if (_pendingCancel is not null)
+{
+    <div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-5"><section class="w-[min(480px,100%)] rounded-dialog border border-line-strong bg-raised p-6 [&_h2]:mt-0" role="dialog" aria-modal="true"><h2>Cancel screening?</h2><p class="text-muted">@_pendingCancel.Movie.Title · @UserTimeZone.ToLocalTime(_pendingCancel.StartTimeUtc).ToString("MMM d, h:mm tt"). The API will reject cancellation if active tickets exist.</p><div class="mt-6 flex justify-end gap-2"><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="() => _pendingCancel = null">Keep scheduled</button><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-danger-line bg-danger-surface text-danger hover:bg-danger-line hover:text-ink" disabled="@_saving" @onclick="CancelAsync">Cancel screening</button></div></section></div>
+}
+
+@code {
+    private List<MovieDto> _movies = [];
+    private List<HallDto> _halls = [];
+    private List<ScreeningDto> _screenings = [];
+    private ScreeningFormModel _form = new();
+    private ScreeningDto? _pendingCancel;
+    private Guid? _editingId;
+    private string _filterMovieId = string.Empty;
+    private DateTime? _filterDate = DateTime.Today;
+    private int _page = 1;
+    private const int _pageSize = 25;
+    private int _totalCount;
+    private bool _loading = true;
+    private bool _editing;
+    private bool _saving;
+    private string? _error;
+    private string? _formError;
+    private string? _success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var moviesTask = MovieApi.GetMoviesAsync(1, 100);
+            var hallsTask = Admin.GetHallsAsync();
+            await Task.WhenAll(moviesTask, hallsTask);
+            _movies = (await moviesTask).Items.ToList();
+            _halls = (await hallsTask).ToList();
+        }
+        catch (ApiException exception) { _error = exception.Detail; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            DateTimeOffset? from = null;
+            DateTimeOffset? to = null;
+            if (_filterDate is DateTime date)
+            {
+                from = UserTimeZone.ToUtc(date.Date);
+                to = UserTimeZone.ToUtc(date.Date.AddDays(1));
+            }
+            var movieId = Guid.TryParse(_filterMovieId, out var selectedMovieId) ? selectedMovieId : (Guid?)null;
+            var result = await ScreeningApi.GetScreeningsAsync(_page, _pageSize, movieId, fromUtc: from, toUtc: to, status: null);
+            _screenings = result.Items.ToList();
+            _totalCount = result.TotalCount;
+        }
+        catch (ApiException exception) { _error = exception.Detail; }
+        finally { _loading = false; }
+    }
+
+    private void StartCreate() { _editingId = null; _form = new ScreeningFormModel { StartTimeLocal = UserTimeZone.ToLocalDateTime(DateTimeOffset.UtcNow).Date.AddDays(1).AddHours(18) }; _formError = null; _editing = true; }
+    private void StartEdit(ScreeningDto screening) { _editingId = screening.Id; _form = new ScreeningFormModel { MovieId = screening.Movie.Id, CinemaHallId = screening.CinemaHall.Id, StartTimeLocal = UserTimeZone.ToLocalDateTime(screening.StartTimeUtc), BasePrice = screening.BasePrice }; _formError = null; _editing = true; }
+
+    protected override void OnUserTimeZoneChanged()
+    {
+        _filterDate = UserTimeZone.ToLocalDateTime(DateTimeOffset.UtcNow).Date;
+        _ = InvokeAsync(LoadAsync);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_form.MovieId == Guid.Empty || _form.CinemaHallId == Guid.Empty) { _formError = "Select a movie and a cinema hall."; return; }
+        _saving = true;
+        _formError = null;
+        try
+        {
+            var request = new ScreeningWriteRequest(_form.MovieId, _form.CinemaHallId, UserTimeZone.ToUtc(_form.StartTimeLocal), _form.BasePrice);
+            if (_editingId is Guid id) await ScreeningApi.UpdateScreeningAsync(id, request);
+            else await ScreeningApi.CreateScreeningAsync(request);
+            _editing = false;
+            _success = "Screening saved.";
+            await LoadAsync();
+        }
+        catch (ApiException exception) { _formError = exception.Detail; }
+        finally { _saving = false; }
+    }
+
+    private async Task CancelAsync()
+    {
+        if (_pendingCancel is null) return;
+        _saving = true;
+        try { await ScreeningApi.CancelScreeningAsync(_pendingCancel.Id); _pendingCancel = null; _success = "Screening cancelled."; await LoadAsync(); }
+        catch (ApiException exception) { _error = exception.Detail; }
+        finally { _saving = false; }
+    }
+
+    private async Task PreviousPage() { if (_page > 1) { _page--; await LoadAsync(); } }
+    private async Task NextPage() { if (_page * _pageSize < _totalCount) { _page++; await LoadAsync(); } }
+}

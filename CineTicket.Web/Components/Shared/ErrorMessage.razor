@@ -1,0 +1,19 @@
+@if (!string.IsNullOrWhiteSpace(Message))
+{
+    <div class="my-4 flex items-center justify-between gap-5 rounded-card border border-danger-line bg-danger-surface p-4 text-ink [&_p]:mt-1 [&_p]:mb-0 [&_p]:text-ink-2" role="alert">
+        <div>
+            <strong>@Title</strong>
+            <p>@Message</p>
+        </div>
+        @if (OnRetry.HasDelegate)
+        {
+            <button type="button" class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="OnRetry">Retry</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string Title { get; set; } = "Something went wrong";
+    [Parameter] public EventCallback OnRetry { get; set; }
+}

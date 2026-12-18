@@ -1,0 +1,118 @@
+@page "/screenings/{Id:guid}/seats"
+@inherits UserTimeZoneComponent
+@inject ScreeningApiClient Screenings
+@inject BookingFlowState BookingFlow
+@inject NavigationManager Navigation
+
+<PageTitle>Choose seats | CineTicket</PageTitle>
+
+<section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+    @if (_loading)
+    {
+        <LoadingIndicator Message="Checking the latest seat availability…" />
+    }
+    else if (_error is not null)
+    {
+        <ErrorMessage Message="@_error" OnRetry="LoadAsync" />
+    }
+    else if (_screening is not null)
+    {
+        <div class="mb-6 flex items-end justify-between gap-4 [&_h1]:m-0 [&_h2]:m-0">
+            <div>
+                <p class="mb-2 text-[13px] font-normal text-muted">Choose your seats</p>
+                <h1>@_screening.Movie.Title</h1>
+                <p class="text-muted">@UserTimeZone.ToLocalTime(_screening.StartTimeUtc).ToString("ddd, MMM d · h:mm tt") · @_screening.CinemaHall.Name</p>
+            </div>
+            <a class="text-sm font-medium text-gold hover:text-gold-hover" href="/screenings/@Id">Screening details</a>
+        </div>
+
+        @if (_screening.Status != ScreeningStatus.Scheduled)
+        {
+            <ErrorMessage Message="This screening is no longer available for booking." />
+        }
+        else
+        {
+            <div class="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-6 max-[980px]:grid-cols-1">
+                <SeatMap Seats="_seats" SelectedSeatIds="_selectedSeatIds" OnSeatClicked="ToggleSeat" />
+                <aside class="sticky top-24 rounded-card border border-line bg-surface p-5 max-[980px]:static [&_h2]:mb-3 [&_h2]:text-lg">
+                    <p class="mb-2 text-[13px] font-normal text-muted">Your selection</p>
+                    <h2>Tickets</h2>
+                    <div class="flex justify-between gap-4 border-b border-line py-2 text-sm text-muted [&_strong]:text-right [&_strong]:font-medium [&_strong]:text-ink [&_strong]:tabular-nums"><span>Film</span><strong>@_screening.Movie.Title</strong></div>
+                    <div class="flex justify-between gap-4 border-b border-line py-2 text-sm text-muted [&_strong]:text-right [&_strong]:font-medium [&_strong]:text-ink [&_strong]:tabular-nums"><span>Showtime</span><strong>@UserTimeZone.ToLocalTime(_screening.StartTimeUtc).ToString("MMM d · h:mm tt")</strong></div>
+                    <div class="flex justify-between gap-4 border-b border-line py-2 text-sm text-muted [&_strong]:text-right [&_strong]:font-medium [&_strong]:text-ink [&_strong]:tabular-nums"><span>Seats</span><strong>@SelectedSeatLabels</strong></div>
+                    <div class="my-4 flex justify-between text-base [&_strong]:font-semibold [&_strong]:text-ink [&_strong]:tabular-nums"><span>Total</span><strong>@SelectedTotal.ToString("C")</strong></div>
+                    <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold w-full" type="button" disabled="@(_selectedSeatIds.Count == 0)" @onclick="ContinueToCheckout">
+                        Continue to checkout
+                    </button>
+                    <p class="mt-3 mb-0 text-xs leading-normal text-muted">Seats are confirmed only after the booking is accepted by CineTicket.</p>
+                </aside>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ScreeningDto? _screening;
+    private IReadOnlyList<ScreeningSeatDto> _seats = [];
+    private HashSet<Guid> _selectedSeatIds = [];
+    private bool _loading = true;
+    private string? _error;
+
+    private IEnumerable<ScreeningSeatDto> SelectedSeats => _seats.Where(seat => _selectedSeatIds.Contains(seat.SeatId));
+    private decimal SelectedTotal => SelectedSeats.Sum(seat => seat.TicketPrice);
+    private string SelectedSeatLabels => string.Join(", ", SelectedSeats.OrderBy(seat => seat.Row).ThenBy(seat => seat.Number)
+        .Select(seat => $"{seat.Row}{seat.Number}"));
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var screeningTask = Screenings.GetScreeningAsync(Id);
+            var seatsTask = Screenings.GetSeatsAsync(Id);
+            await Task.WhenAll(screeningTask, seatsTask);
+            _screening = await screeningTask;
+            _seats = await seatsTask;
+            _selectedSeatIds = BookingFlow.ScreeningId == Id
+                ? BookingFlow.SeatIds.Where(id => _seats.Any(seat => seat.SeatId == id && seat.IsAvailable)).ToHashSet()
+                : [];
+            BookingFlow.SetSelection(Id, _selectedSeatIds);
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Detail;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ToggleSeat(Guid seatId)
+    {
+        var seat = _seats.FirstOrDefault(item => item.SeatId == seatId);
+        if (seat is null || !seat.IsAvailable)
+        {
+            return;
+        }
+
+        if (!_selectedSeatIds.Add(seatId))
+        {
+            _selectedSeatIds.Remove(seatId);
+        }
+        BookingFlow.SetSelection(Id, _selectedSeatIds);
+    }
+
+    private void ContinueToCheckout()
+    {
+        if (_selectedSeatIds.Count > 0)
+        {
+            Navigation.NavigateTo("/bookings/checkout");
+        }
+    }
+}

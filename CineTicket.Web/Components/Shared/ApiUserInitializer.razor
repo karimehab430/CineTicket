@@ -1,0 +1,14 @@
+@inject AuthApiClient Authentication
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Authentication.InitializeAsync();
+        }
+        catch (ApiException)
+        {
+        }
+    }
+}

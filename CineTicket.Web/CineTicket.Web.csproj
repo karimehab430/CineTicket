@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <TailwindInput Include="Styles\**\*.css;Components\**\*.razor;Models\**\*.cs;package.json" />
+  </ItemGroup>
+
+  <!-- Compiles Styles/site.css to wwwroot/css/site.css with Tailwind whenever its inputs change. -->
+  <Target Name="TailwindBuild" BeforeTargets="BeforeBuild;BeforeRebuild" Inputs="@(TailwindInput)" Outputs="wwwroot\css\site.css">
+    <Exec Command="npm install --no-audit --no-fund" WorkingDirectory="$(MSBuildProjectDirectory)" Condition="!Exists('$(MSBuildProjectDirectory)\node_modules\.bin')" />
+    <Exec Command="npx tailwindcss -i Styles/site.css -o wwwroot/css/site.css --minify" WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+
+</Project>

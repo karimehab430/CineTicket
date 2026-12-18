@@ -1,0 +1,122 @@
+﻿@page "/"
+@inject MovieApiClient Movies
+
+<PageTitle>Now Showing | CineTicket</PageTitle>
+
+@if (_loading)
+{
+    <section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8"><LoadingIndicator Message="Finding films now showing…" /></section>
+}
+else if (_error is not null)
+{
+    <section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8"><ErrorMessage Message="@_error" OnRetry="LoadAsync" /></section>
+}
+else if (_movies is { Items.Count: > 0 })
+{
+    var featured = _movies.Items[0];
+    <section class="flex min-h-110 items-center border-b border-line bg-surface max-[700px]:min-h-0 [&_h1]:mb-4 [&_h1]:text-[length:clamp(2.25rem,5vw,3.75rem)] [&_h1]:leading-[1.08] [&_h1]:tracking-tight [&_h1_span]:text-gold">
+        <div class="m-auto grid w-[min(1240px,calc(100%_-_48px))] grid-cols-[minmax(0,1fr)_minmax(220px,340px)] items-center gap-12 py-16 max-[980px]:grid-cols-[minmax(0,1fr)_256px] max-[980px]:gap-6 max-[700px]:block max-[700px]:w-[calc(100%_-_32px)] max-[700px]:py-14">
+            <div class="max-w-170 [&>p:not(:first-child)]:max-w-140 [&>p:not(:first-child)]:text-[17px] [&>p:not(:first-child)]:leading-relaxed [&>p:not(:first-child)]:text-ink-2">
+                <p class="mb-2 text-[13px] font-normal text-muted">Now showing</p>
+                <h1>Pick a film,<br /><span>pick your seats</span></h1>
+                <p>Current releases, showtimes and a live seat map for every screening.</p>
+                <div class="mt-6 flex flex-wrap gap-3">
+                    <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" href="/movies/@featured.Id">Explore @featured.Title</a>
+                    <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" href="/screenings">Browse showtimes</a>
+                </div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(featured.PosterUrl))
+            {
+                <img class="block max-h-100 w-full rounded-card object-cover max-[700px]:hidden" src="@featured.PosterUrl" alt="Poster for @featured.Title" />
+            }
+            else
+            {
+                <div class="grid h-80 place-items-center rounded-card border border-line bg-raised text-5xl font-semibold text-muted max-[700px]:hidden" aria-hidden="true">C</div>
+            }
+        </div>
+    </section>
+
+    <section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+        <div class="mb-6 flex items-end justify-between gap-4 [&_h1]:m-0 [&_h2]:m-0">
+            <div>
+                <h2>Now showing</h2>
+            </div>
+            <span class="text-muted">@_movies.TotalCount films</span>
+        </div>
+        <div class="grid grid-cols-4 gap-6 max-[980px]:grid-cols-3 max-[700px]:grid-cols-2 max-[700px]:gap-3">
+            @foreach (var movie in _movies.Items)
+            {
+                <MovieCard Movie="movie" />
+            }
+        </div>
+        @if (TotalPages > 1)
+        {
+            <div class="mt-8 flex items-center justify-center gap-4">
+                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_pageNumber == 1)" @onclick="PreviousPage">Previous</button>
+                <span class="text-muted">Page @_pageNumber of @TotalPages</span>
+                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_pageNumber >= TotalPages)" @onclick="NextPage">Next</button>
+            </div>
+        }
+    </section>
+}
+else
+{
+    <section class="flex min-h-110 items-center border-b border-line bg-surface max-[700px]:min-h-0 [&_h1]:mb-4 [&_h1]:text-[length:clamp(2.25rem,5vw,3.75rem)] [&_h1]:leading-[1.08] [&_h1]:tracking-tight [&_h1_span]:text-gold">
+        <div class="m-auto grid w-[min(1240px,calc(100%_-_48px))] grid-cols-[minmax(0,1fr)_minmax(220px,340px)] items-center gap-12 py-16 max-[980px]:grid-cols-[minmax(0,1fr)_256px] max-[980px]:gap-6 max-[700px]:block max-[700px]:w-[calc(100%_-_32px)] max-[700px]:py-14">
+            <div class="max-w-170 [&>p:not(:first-child)]:max-w-140 [&>p:not(:first-child)]:text-[17px] [&>p:not(:first-child)]:leading-relaxed [&>p:not(:first-child)]:text-ink-2">
+                <p class="mb-2 text-[13px] font-normal text-muted">CineTicket</p>
+                <h1>Pick a film,<br /><span>pick your seats</span></h1>
+                <p>No films are listed right now. Check back soon for new releases.</p>
+            </div>
+        </div>
+    </section>
+    <section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8"><EmptyState Title="No films are showing" Message="The movie catalog is currently empty." /></section>
+}
+
+@code {
+    private PagedResult<MovieDto>? _movies;
+    private bool _loading = true;
+    private string? _error;
+    private int _pageNumber = 1;
+    private const int PageSize = 12;
+
+    private int TotalPages => _movies is null ? 0 : Math.Max(1, (int)Math.Ceiling((double)_movies.TotalCount / PageSize));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _movies = await Movies.GetMoviesAsync(_pageNumber, PageSize);
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Detail;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task PreviousPage()
+    {
+        if (_pageNumber > 1)
+        {
+            _pageNumber--;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (_pageNumber < TotalPages)
+        {
+            _pageNumber++;
+            await LoadAsync();
+        }
+    }
+}

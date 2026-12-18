@@ -1,0 +1,104 @@
+@page "/screenings"
+@inherits UserTimeZoneComponent
+@inject ScreeningApiClient Screenings
+
+<PageTitle>Showtimes | CineTicket</PageTitle>
+
+<section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+    <div class="mb-6 flex items-end justify-between gap-4 [&_h1]:m-0 [&_h2]:m-0">
+        <div>
+            <p class="mb-2 text-[13px] font-normal text-muted">Plan your night</p>
+            <h1>Upcoming showtimes</h1>
+        </div>
+        <span class="text-muted">Next 14 days</span>
+    </div>
+
+    @if (_loading)
+    {
+        <LoadingIndicator Message="Loading showtimes…" />
+    }
+    else if (_error is not null)
+    {
+        <ErrorMessage Message="@_error" OnRetry="LoadAsync" />
+    }
+    else if (_page is { Items.Count: > 0 })
+    {
+        <div class="grid grid-cols-2 gap-4 max-[980px]:grid-cols-1">
+            @foreach (var screening in _page.Items)
+            {
+                <article class="flex items-center justify-between gap-4 rounded-card border border-line bg-surface p-5 max-[700px]:p-4">
+                    <div class="[&_h2]:mb-1 [&_h2]:text-lg [&_p:last-child]:mb-0">
+                        <p class="mb-1 text-[13px] font-normal text-muted">@UserTimeZone.ToLocalTime(screening.StartTimeUtc).ToString("ddd, MMM d · h:mm tt")</p>
+                        <h2><a href="/movies/@screening.Movie.Id">@screening.Movie.Title</a></h2>
+                        <p class="text-muted">@screening.Movie.DurationMinutes min · @screening.CinemaHall.Name</p>
+                    </div>
+                    <div class="flex flex-col items-end gap-2 whitespace-nowrap">
+                        <span class="text-xl font-semibold text-ink tabular-nums">@screening.BasePrice.ToString("C")</span>
+                        <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold max-[700px]:px-2 max-[700px]:py-1 max-[700px]:text-xs" href="/screenings/@screening.Id/seats">Select seats</a>
+                    </div>
+                </article>
+            }
+        </div>
+        @if (TotalPages > 1)
+        {
+            <div class="mt-8 flex items-center justify-center gap-4">
+                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_pageNumber == 1)" @onclick="PreviousPage">Previous</button>
+                <span class="text-muted">Page @_pageNumber of @TotalPages</span>
+                <button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" disabled="@(_pageNumber >= TotalPages)" @onclick="NextPage">Next</button>
+            </div>
+        }
+    }
+    else
+    {
+        <EmptyState Title="No upcoming showtimes" Message="No screenings are scheduled in the next two weeks. Please check back soon." />
+    }
+</section>
+
+@code {
+    private PagedResult<ScreeningDto>? _page;
+    private string? _error;
+    private bool _loading = true;
+    private int _pageNumber = 1;
+    private const int PageSize = 20;
+    private int TotalPages => _page is null ? 0 : Math.Max(1, (int)Math.Ceiling((double)_page.TotalCount / PageSize));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var from = DateTimeOffset.UtcNow;
+            _page = await Screenings.GetScreeningsAsync(_pageNumber, PageSize,
+                fromUtc: from, toUtc: from.AddDays(14), status: ScreeningStatus.Scheduled);
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Detail;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task PreviousPage()
+    {
+        if (_pageNumber > 1)
+        {
+            _pageNumber--;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (_pageNumber < TotalPages)
+        {
+            _pageNumber++;
+            await LoadAsync();
+        }
+    }
+}

@@ -1,0 +1,74 @@
+@page "/screenings/{Id:guid}"
+@inherits UserTimeZoneComponent
+@inject ScreeningApiClient Screenings
+
+<PageTitle>@(_screening?.Movie.Title ?? "Screening details") | CineTicket</PageTitle>
+
+<section class="mx-auto w-[min(1240px,calc(100%_-_48px))] max-[700px]:w-[calc(100%_-_32px)] py-12 max-[700px]:pt-8">
+    @if (_loading)
+    {
+        <LoadingIndicator Message="Loading screening details…" />
+    }
+    else if (_error is not null)
+    {
+        <ErrorMessage Message="@_error" OnRetry="LoadAsync" />
+    }
+    else if (_screening is not null)
+    {
+        <article class="rounded-dialog border border-line bg-surface p-8 max-[700px]:p-6 [&_h1]:mb-2 [&_h1]:text-[length:clamp(1.75rem,3.5vw,2.5rem)] [&_h1]:tracking-tight">
+            <p class="mb-2 text-[13px] font-normal text-muted">Screening details</p>
+            <h1>@_screening.Movie.Title</h1>
+            <div class="flex flex-wrap gap-x-6 gap-y-2 text-muted">
+                <span>@UserTimeZone.ToLocalTime(_screening.StartTimeUtc).ToString("dddd, MMMM d · h:mm tt")</span>
+                <span>@_screening.CinemaHall.Name</span>
+                <span>@_screening.Movie.DurationMinutes minutes</span>
+                <span class="text-xl font-semibold text-ink tabular-nums">@_screening.BasePrice.ToString("C") per seat</span>
+            </div>
+            <p class="text-muted">@_availableCount available of @_seatCount seats</p>
+            @if (_screening.Status == ScreeningStatus.Scheduled && _availableCount > 0)
+            {
+                <a class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" href="/screenings/@_screening.Id/seats">Choose seats</a>
+            }
+            else
+            {
+                <span class="inline-flex rounded-md border border-danger-line bg-danger-surface px-2 py-1 text-xs font-medium text-danger">Not available for booking</span>
+            }
+        </article>
+    }
+</section>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ScreeningDto? _screening;
+    private string? _error;
+    private bool _loading = true;
+    private int _availableCount;
+    private int _seatCount;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var screeningTask = Screenings.GetScreeningAsync(Id);
+            var seatsTask = Screenings.GetSeatsAsync(Id);
+            await Task.WhenAll(screeningTask, seatsTask);
+            _screening = await screeningTask;
+            var seats = await seatsTask;
+            _seatCount = seats.Count;
+            _availableCount = seats.Count(seat => seat.IsAvailable);
+        }
+        catch (ApiException exception)
+        {
+            _error = exception.Detail;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="CineTicket.Api/CineTicket.Api.csproj" />
+    <Project Path="CineTicket.Application/CineTicket.Application.csproj" Id="0248cdd0-ed21-4763-845d-ec14724fbe12" />
+    <Project Path="CineTicket.Domain/CineTicket.Domain.csproj" />
+    <Project Path="CineTicket.Infrastructure/CineTicket.Infrastructure.csproj" />
+    <Project Path="CineTicket.Web/CineTicket.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="CineTicket.Tests/CineTicket.Tests.csproj" />
+  </Folder>
+</Solution>

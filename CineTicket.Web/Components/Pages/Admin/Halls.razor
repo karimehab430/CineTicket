@@ -1,0 +1,160 @@
+@page "/admin/halls"
+@attribute [Authorize(Roles = "Admin")]
+@layout AdminLayout
+@inject AdminApiClient Admin
+
+<PageTitle>Cinema halls | CineTicket Administration</PageTitle>
+
+<p class="mb-2 text-[13px] font-normal text-muted">Venue management</p>
+<h1>Cinema halls</h1>
+<p class="text-muted">Configure halls and build seating layouts using the API's supported seat attributes.</p>
+
+<ErrorMessage Message="@_error" OnRetry="LoadAsync" />
+@if (_success is not null) { <div class="rounded-card border border-success-line bg-success-surface px-4 py-3 text-ink">@_success</div> }
+<div class="my-6 flex flex-wrap items-center justify-between gap-3"><span class="text-muted">@_halls.Count halls</span><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" @onclick="StartCreate">Add hall</button></div>
+
+@if (_loading)
+{
+    <LoadingIndicator Message="Loading cinema halls…" />
+}
+else if (_halls.Count == 0)
+{
+    <EmptyState Title="No halls configured" Message="Create your first cinema hall to start laying out seats." />
+}
+else
+{
+    <div class="grid grid-cols-2 gap-4 max-[980px]:grid-cols-1">
+        @foreach (var hall in _halls)
+        {
+            <article class="rounded-card border border-line bg-surface p-5 flex flex-col gap-4">
+                <div class="flex items-start justify-between gap-4 [&_h2]:mb-0"><div><p class="mb-2 text-[13px] font-normal text-muted">Cinema hall</p><h2>@hall.Name</h2></div><span class="text-[13px] text-muted">@hall.Seats.Count seats</span></div>
+                <HallPreview Seats="hall.Seats" />
+                <div class="flex flex-wrap gap-2"><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="() => StartEdit(hall)">Edit name</button><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-8 px-3 py-1 text-[13px] border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" @onclick="() => OpenLayout(hall)">Configure layout</button></div>
+            </article>
+        }
+    </div>
+}
+
+@if (_editingHall)
+{
+    <div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-5"><section class="w-[min(480px,100%)] rounded-dialog border border-line-strong bg-raised p-6 [&_h2]:mt-0" role="dialog" aria-modal="true"><h2>@(_editingId is null ? "Add a hall" : "Edit hall")</h2><EditForm Model="_hallForm" OnValidSubmit="SaveHallAsync"><DataAnnotationsValidator /><div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Hall name</label><InputText class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_hallForm.Name" /><ValidationMessage For="@(() => _hallForm.Name)" /></div><ErrorMessage Message="@_dialogError" /><div class="mt-6 flex justify-end gap-2"><button type="button" class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="CloseDialog">Cancel</button><button class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" type="submit" disabled="@_saving">Save hall</button></div></EditForm></section></div>
+}
+
+@if (_editingLayout)
+{
+    <div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-5"><section class="w-[min(480px,100%)] rounded-dialog border border-line-strong bg-raised p-6 [&_h2]:mt-0 max-h-[90vh] w-[min(640px,100%)] overflow-y-auto" role="dialog" aria-modal="true"><p class="mb-2 text-[13px] font-normal text-muted">@_layoutHall?.Name</p><h2>Seat layout</h2>
+        @if (_previewSeats.Count > 0) { <HallPreview Seats="_previewSeats" /> }
+        <p class="text-muted">Add seats in one or more row ranges. Existing positions are excluded from generation; the API validates duplicate positions.</p>
+        <EditForm Model="_seatForm" OnValidSubmit="AddSeatsAsync"><DataAnnotationsValidator />
+            <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Rows (comma separated)</label><InputText class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" placeholder="A, B, C" @bind-Value="_seatForm.Rows" /><ValidationMessage For="@(() => _seatForm.Rows)" /></div>
+            <div class="grid grid-cols-2 gap-4"><div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>First seat number</label><InputNumber class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_seatForm.StartNumber" /></div><div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Last seat number</label><InputNumber class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_seatForm.EndNumber" /></div></div>
+            <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Section</label><InputSelect class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_seatForm.Section"><option value="SeatSection.Stalls">Stalls</option><option value="SeatSection.Balcony">Balcony</option></InputSelect></div>
+            <div class="my-4 flex flex-col gap-2 [&_label]:text-sm [&_label]:font-medium [&_label]:text-ink-2"><label>Seat type</label><InputSelect class="min-h-11 w-full rounded-control border border-line-strong bg-canvas px-3 py-2 text-ink transition-colors duration-120 ease-soft placeholder:text-muted hover:border-muted focus:border-gold focus:bg-canvas focus:text-ink focus:shadow-none [&:is(textarea)]:min-h-28 [&:is(textarea)]:resize-y" @bind-Value="_seatForm.Type"><option value="SeatType.Standard">Standard</option><option value="SeatType.Premium">Premium</option><option value="SeatType.Accessible">Accessible</option></InputSelect></div>
+            <ErrorMessage Message="@_dialogError" />
+            <div class="flex items-center justify-between gap-3 text-sm text-muted [&_span]:mb-0"><span class="mb-2 text-[13px] font-normal text-muted">Preview</span><span>@_rowNames.Count rows · @_generatedSeatCount new seats</span></div>
+            <div class="mb-4 grid gap-2">
+                @foreach (var row in _previewRows)
+                {
+                    <div class="flex items-center gap-1 [&_span]:w-6 [&_span]:text-xs [&_span]:text-muted"><span>@row.Key</span>
+                        @foreach (var seat in row)
+                        {
+                            <i class="inline-block size-2.5 rounded-[3px] @(seat.Type.ToString() switch { "Premium" => "bg-premium-line", "Accessible" => "bg-access-line", _ => "bg-line-strong" })" title="@(seat.Row + seat.Number)"></i>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="mt-6 flex justify-end gap-2"><button type="button" class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-line-strong bg-transparent text-ink hover:bg-hover hover:text-ink" @onclick="CloseDialog">Close</button><button type="submit" class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-control border text-center font-medium transition-colors duration-120 ease-soft active:scale-98 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 min-h-10 px-4 py-2 text-sm border-transparent bg-gold text-on-gold hover:bg-gold-hover hover:text-on-gold" disabled="@(_saving || _generatedSeatCount == 0)">@(_saving ? "Adding…" : "Add seats")</button></div>
+        </EditForm>
+    </section></div>
+}
+
+@code {
+    private List<HallDto> _halls = [];
+    private HallFormModel _hallForm = new();
+    private SeatLayoutFormModel _seatForm = new();
+    private HallDto? _layoutHall;
+    private List<SeatDto> _previewSeats = [];
+    private Guid? _editingId;
+    private bool _loading = true;
+    private bool _editingHall;
+    private bool _editingLayout;
+    private bool _saving;
+    private string? _error;
+    private string? _dialogError;
+    private string? _success;
+
+    private IReadOnlyList<string> _rowNames => _seatForm.Rows.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(row => row.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    private int _generatedSeatCount => _rowNames.Count * Math.Max(0, _seatForm.EndNumber - _seatForm.StartNumber + 1);
+    private IEnumerable<IGrouping<string, SeatDto>> _previewRows => _previewSeats.OrderBy(seat => seat.Row).ThenBy(seat => seat.Number).GroupBy(seat => seat.Row);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try { _halls = (await Admin.GetHallsAsync()).ToList(); }
+        catch (ApiException exception) { _error = exception.Detail; }
+        finally { _loading = false; }
+    }
+
+    private void StartCreate() { _hallForm = new HallFormModel(); _editingId = null; _dialogError = null; _editingHall = true; }
+    private void StartEdit(HallDto hall) { _hallForm = new HallFormModel { Name = hall.Name }; _editingId = hall.Id; _dialogError = null; _editingHall = true; }
+    private void CloseDialog() { _editingHall = false; _editingLayout = false; _dialogError = null; }
+
+    private async Task SaveHallAsync()
+    {
+        _saving = true;
+        _dialogError = null;
+        try
+        {
+            var request = new HallWriteRequest(_hallForm.Name.Trim());
+            if (_editingId is Guid id) await Admin.UpdateHallAsync(id, request);
+            else await Admin.CreateHallAsync(request);
+            _editingHall = false;
+            _success = "Cinema hall saved.";
+            await LoadAsync();
+        }
+        catch (ApiException exception) { _dialogError = exception.Detail; }
+        finally { _saving = false; }
+    }
+
+    private async Task OpenLayout(HallDto hall)
+    {
+        _layoutHall = hall;
+        _seatForm = new SeatLayoutFormModel();
+        _dialogError = null;
+        _editingLayout = true;
+        try { _previewSeats = (await Admin.GetSeatsAsync(hall.Id)).ToList(); }
+        catch (ApiException exception) { _dialogError = exception.Detail; }
+    }
+
+    private async Task AddSeatsAsync()
+    {
+        if (_layoutHall is null || _seatForm.EndNumber < _seatForm.StartNumber || _rowNames.Count == 0)
+        {
+            _dialogError = "Enter at least one row and a valid seat-number range.";
+            return;
+        }
+
+        var existing = _previewSeats.Select(seat => $"{seat.Row}:{seat.Number}").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var seats = (from row in _rowNames
+                     from number in Enumerable.Range(_seatForm.StartNumber, _seatForm.EndNumber - _seatForm.StartNumber + 1)
+                     where !existing.Contains($"{row}:{number}")
+                     select new SeatWriteRequest(row, number, _seatForm.Section, _seatForm.Type)).ToArray();
+        if (seats.Length == 0) { _dialogError = "All positions in this range already exist."; return; }
+
+        _saving = true;
+        _dialogError = null;
+        try
+        {
+            await Admin.AddSeatsAsync(_layoutHall.Id, new SeatLayoutRequest(seats));
+            _previewSeats = (await Admin.GetSeatsAsync(_layoutHall.Id)).ToList();
+            _halls = (await Admin.GetHallsAsync()).ToList();
+            _success = $"Added {seats.Length} seats to {_layoutHall.Name}.";
+            _seatForm.Rows = string.Empty;
+        }
+        catch (ApiException exception) { _dialogError = exception.Detail; }
+        finally { _saving = false; }
+    }
+}
